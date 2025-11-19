@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { CardData, GameState, LevelConfig, Word } from './types';
+import { CardData, GameSettings, GameState, LevelConfig, Word } from './types';
 import { LEVELS } from './constants';
-import { generateDeck, generateGameSessionWords } from './services/gameService';
+import { generateDeck, generateCustomSessionWords, generateGameSessionWords } from './services/gameService';
 import { Button } from './components/Button';
 import { ReviewList } from './components/ReviewList';
 import { Card } from './components/Card';
 import { GameModal } from './components/GameModal';
+import { SettingsModal } from './components/SettingsModal';
 
 const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState>(GameState.REVIEW);
@@ -15,18 +16,42 @@ const App: React.FC = () => {
   const [selectedCards, setSelectedCards] = useState<CardData[]>([]);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   
+  // Settings State
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [gameSettings, setGameSettings] = useState<GameSettings>({
+    category: 'all',
+    difficulty: 'all',
+  });
+
   // State for the specific words used in this game session
   const [sessionWords, setSessionWords] = useState<Word[]>([]);
 
   // Initialize Session Words on Mount
   useEffect(() => {
-    handleShuffleWords();
+    const initialWords = generateGameSessionWords();
+    setSessionWords(initialWords);
   }, []);
 
-  const handleShuffleWords = useCallback(() => {
-    const newWords = generateGameSessionWords();
+  // Handle Settings Apply
+  const handleApplySettings = (newSettings: GameSettings) => {
+    setGameSettings(newSettings);
+    const newWords = generateCustomSessionWords(newSettings);
     setSessionWords(newWords);
-  }, []);
+  };
+
+  // Calculate max reachable level based on available word count
+  const getMaxLevel = () => {
+    const count = sessionWords.length;
+    let max = 0;
+    for (const l of LEVELS) {
+      if (count >= l.pairs) {
+        max = l.level;
+      } else {
+        break;
+      }
+    }
+    return max;
+  };
 
   // Initialize or Reset Level
   const startLevel = useCallback((level: number) => {
@@ -127,14 +152,15 @@ const App: React.FC = () => {
     if (gameState === GameState.PLAYING && cards.length > 0) {
       const allMatched = cards.every((c) => c.state === 'matched');
       if (allMatched) {
-        if (currentLevel >= LEVELS.length) {
+        const maxLvl = getMaxLevel();
+        if (currentLevel >= maxLvl) {
           setGameState(GameState.GAME_COMPLETE);
         } else {
           setGameState(GameState.LEVEL_COMPLETE);
         }
       }
     }
-  }, [cards, currentLevel, gameState]);
+  }, [cards, currentLevel, gameState, sessionWords.length]);
 
   const handleNextLevel = () => {
     const nextLvl = currentLevel + 1;
@@ -145,11 +171,21 @@ const App: React.FC = () => {
   // Dynamic Grid Columns based on card count
   const getGridClass = () => {
     const count = cards.length;
-    if (count <= 8) return 'grid-cols-2 sm:grid-cols-4'; // Level 1
-    if (count <= 16) return 'grid-cols-3 sm:grid-cols-4'; // Level 2
-    if (count <= 24) return 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6'; // Level 3
-    return 'grid-cols-4 sm:grid-cols-5 md:grid-cols-8'; // Level 4
+    // Level 1: 4 pairs (8 cards)
+    if (count <= 8) return 'grid-cols-4'; 
+    // Level 2: 8 pairs (16 cards)
+    if (count <= 16) return 'grid-cols-4 sm:grid-cols-6 md:grid-cols-4';
+    // Level 3: 16 pairs (32 cards)
+    if (count <= 32) return 'grid-cols-4 sm:grid-cols-6 md:grid-cols-8';
+    // Level 4: 32 pairs (64 cards) - 8x8 or similar
+    if (count <= 64) return 'grid-cols-4 sm:grid-cols-8 md:grid-cols-8 lg:grid-cols-10';
+    // Level 5: 64 pairs (128 cards)
+    if (count <= 128) return 'grid-cols-6 sm:grid-cols-10 md:grid-cols-12';
+    // Level 6: 128 pairs (256 cards)
+    return 'grid-cols-8 sm:grid-cols-12 md:grid-cols-16';
   };
+
+  const maxPossibleLevel = getMaxLevel();
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center py-8 px-4">
@@ -162,21 +198,27 @@ const App: React.FC = () => {
         <p className="text-slate-500 text-lg font-medium">Permainan Celik Kata</p>
       </header>
 
-      <main className="w-full max-w-5xl flex-grow flex flex-col items-center">
+      <main className="w-full max-w-6xl flex-grow flex flex-col items-center">
         
         {gameState === GameState.REVIEW && (
           <div className="w-full flex flex-col items-center animate-[fadeIn_0.5s_ease-in-out]">
             <div className="bg-blue-50 border border-blue-100 rounded-xl p-6 mb-6 text-center max-w-2xl">
               <h2 className="text-xl font-bold text-blue-800 mb-2">准备好了吗？(Adakah anda bersedia?)</h2>
-              <p className="text-slate-600">请先复习以下词汇，然后点击“开始游戏”进行挑战！</p>
+              <p className="text-slate-600 mb-2">请先复习以下词汇，然后点击“开始游戏”进行挑战！</p>
+              <div className="inline-flex gap-2 bg-white px-3 py-1 rounded-lg border border-blue-200 text-sm text-blue-600 font-bold">
+                <span>当前: {sessionWords.length} 个词汇</span>
+                <span>|</span>
+                <span>最高: 第 {maxPossibleLevel} 关</span>
+              </div>
             </div>
             
-            <ReviewList words={sessionWords} />
+            <ReviewList words={sessionWords.slice(0, 50)} /> {/* Show first 50 only to prevent massive list */}
+            {sessionWords.length > 50 && <p className="text-slate-400 text-sm mt-2">...以及更多</p>}
             
             <div className="mt-8 flex flex-col sm:flex-row gap-4">
               <Button onClick={startGame}>开始游戏 (Mula)</Button>
-              <Button onClick={handleShuffleWords} variant="secondary">
-                换一批词汇 (Tukar Perkataan)
+              <Button onClick={() => setIsSettingsOpen(true)} variant="secondary">
+                设置词汇 (Tetapan)
               </Button>
             </div>
           </div>
@@ -185,10 +227,10 @@ const App: React.FC = () => {
         {gameState === GameState.PLAYING && (
           <div className="w-full flex flex-col items-center animate-[fadeIn_0.5s_ease-in-out]">
             {/* Game HUD */}
-            <div className="w-full flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6">
+            <div className="w-full flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 sticky top-2 z-10">
               <div className="flex items-center gap-2">
                 <span className="text-sm uppercase tracking-wider text-slate-400 font-bold">Level</span>
-                <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-lg font-bold">{currentLevel} / {LEVELS.length}</span>
+                <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-lg font-bold">{currentLevel} / {maxPossibleLevel}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-sm uppercase tracking-wider text-slate-400 font-bold">Score</span>
@@ -206,12 +248,13 @@ const App: React.FC = () => {
             </div>
 
             {/* Game Grid */}
-            <div className={`grid gap-3 w-full ${getGridClass()}`}>
+            <div className={`grid gap-2 w-full ${getGridClass()}`}>
               {cards.map((card) => (
                 <Card 
                   key={card.id} 
                   card={card} 
-                  onClick={handleCardClick} 
+                  onClick={handleCardClick}
+                  gridSize={cards.length} 
                 />
               ))}
             </div>
@@ -220,6 +263,13 @@ const App: React.FC = () => {
       </main>
 
       {/* Modals */}
+      <SettingsModal 
+        isOpen={isSettingsOpen}
+        currentSettings={gameSettings}
+        onClose={() => setIsSettingsOpen(false)}
+        onApply={handleApplySettings}
+      />
+
       <GameModal 
         isOpen={gameState === GameState.LEVEL_COMPLETE}
         title="太棒了！(Syabas!)"

@@ -3,6 +3,7 @@ export interface Word {
   malay: string;
   chinese: string;
   difficulty: 'easy' | 'medium' | 'hard';
+  category: 'noun' | 'verb' | 'adjective'; // Kata Nama, Kata Kerja, Kata Adjektif
 }
 
 export interface LevelConfig {
@@ -23,4 +24,9 @@ export enum GameState {
   PLAYING = 'PLAYING',
   LEVEL_COMPLETE = 'LEVEL_COMPLETE',
   GAME_COMPLETE = 'GAME_COMPLETE',
+}
+
+export interface GameSettings {
+  category: 'all' | 'noun' | 'verb' | 'adjective';
+  difficulty: 'all' | 'easy' | 'medium' | 'hard';
 }

@@ -1,5 +1,5 @@
 import { ALL_WORDS, LEVELS } from '../constants';
-import { CardData, Word } from '../types';
+import { CardData, GameSettings, Word } from '../types';
 
 // Fisher-Yates Shuffle
 export const shuffleArray = <T,>(array: T[]): T[] => {
@@ -11,13 +11,28 @@ export const shuffleArray = <T,>(array: T[]): T[] => {
   return newArray;
 };
 
-// Generates a curated list of 20 words (4 Easy, 12 Medium, 4 Hard) for a full game session
-export const generateGameSessionWords = (): Word[] => {
-  const easy = shuffleArray(ALL_WORDS.filter((w) => w.difficulty === 'easy')).slice(0, 4);
-  const medium = shuffleArray(ALL_WORDS.filter((w) => w.difficulty === 'medium')).slice(0, 12);
-  const hard = shuffleArray(ALL_WORDS.filter((w) => w.difficulty === 'hard')).slice(0, 4);
+// Generates words based on user settings
+export const generateCustomSessionWords = (settings: GameSettings): Word[] => {
+  let pool = ALL_WORDS;
 
-  return [...easy, ...medium, ...hard];
+  // Filter by Category
+  if (settings.category !== 'all') {
+    pool = pool.filter(w => w.category === settings.category);
+  }
+
+  // Filter by Difficulty
+  if (settings.difficulty !== 'all') {
+    pool = pool.filter(w => w.difficulty === settings.difficulty);
+  }
+
+  // Shuffle the filtered pool and return all available words
+  // We do not limit the size here to allow reaching higher levels (32, 64 pairs etc)
+  return shuffleArray(pool);
+};
+
+// Default fallback generation - returns ALL words shuffled
+export const generateGameSessionWords = (): Word[] => {
+  return shuffleArray([...ALL_WORDS]);
 };
 
 export const getWordsForLevel = (level: number, availableWords: Word[]): Word[] => {
@@ -25,23 +40,10 @@ export const getWordsForLevel = (level: number, availableWords: Word[]): Word[] 
   if (!levelConfig) return [];
 
   const numPairs = levelConfig.pairs;
-  const easy = availableWords.filter((w) => w.difficulty === 'easy');
-  const medium = availableWords.filter((w) => w.difficulty === 'medium');
-  const hard = availableWords.filter((w) => w.difficulty === 'hard');
-
-  let wordsForLevel: Word[] = [];
-
-  if (numPairs <= 4) {
-    wordsForLevel = easy.slice(0, numPairs);
-  } else if (numPairs <= 16) {
-    // 4 easy + rest medium
-    wordsForLevel = [...easy, ...medium.slice(0, numPairs - 4)];
-  } else {
-    // All easy, all medium, rest hard
-    wordsForLevel = [...easy, ...medium, ...hard.slice(0, numPairs - 16)];
-  }
-
-  return wordsForLevel;
+  
+  // Important: Since availableWords are already randomized and filtered by the session settings,
+  // we can simply take the first N words. 
+  return availableWords.slice(0, numPairs);
 };
 
 export const generateDeck = (level: number, availableWords: Word[]): CardData[] => {
